@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#3b5b52" />
+  <title>Assistente Vocale Privato - Alice</title>
+  <style>
+    :root {
+      --bg: #f4f7f5; --card: #fff; --primary: #3b5b52; --primary-light: #e6eeeb;
+      --accent: #c85a32; --text: #1f2b28; --muted: #5d6e69; --border: #d7e0dd; --radius: 18px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding-bottom: 92px; }
+    header { background: var(--primary); color: #fff; padding: 16px 18px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 20; gap: 8px; }
+    header h1 { margin: 0; font-size: 1.15rem; font-weight: 700; }
+    .container { max-width: 600px; margin: 0 auto; padding: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
+    h2 { margin: 0 0 8px; font-size: 1.08rem; color: var(--primary); }
+    .sub { margin: 0 0 12px; font-size: 0.9rem; color: var(--muted); line-height: 1.4; }
+    input, textarea, select { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid var(--border); font-size: 1rem; background: #fff; color: var(--text); margin-bottom: 10px; }
+    .btn { width: 100%; padding: 13px; border-radius: 12px; border: none; font-size: 0.98rem; font-weight: 700; cursor: pointer; margin-top: 6px; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: var(--primary-light); color: var(--primary); }
+    .btn-warn { background: #fbeae5; color: var(--accent); }
+    .btn-mini { width: auto; padding: 8px 11px; margin: 0; font-size: 0.84rem; }
+    .mic-wrap { text-align: center; padding: 6px 0; }
+    .mic-btn { width: 164px; height: 164px; border-radius: 50%; border: none; background: var(--primary); color: #fff; font-weight: 800; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; box-shadow: 0 10px 24px rgba(59,91,82,0.28); }
+    .mic-btn.recording { background: var(--accent); animation: pulse 1.3s infinite; }
+    @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(200,90,50,0.5); } 70% { box-shadow: 0 0 0 22px rgba(200,90,50,0); } 100% { box-shadow: 0 0 0 0 rgba(200,90,50,0); } }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .chip { display: inline-block; background: var(--primary-light); color: var(--primary); padding: 4px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 700; margin: 2px 4px 2px 0; }
+    .tip-box { background: #eef4f1; border-left: 4px solid var(--primary); border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+    .schema-box { background: #f8faf9; border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-top: 12px; }
+    .entry { border-top: 1px solid var(--border); padding: 12px 0; }
+    .entry:first-child { border-top: none; }
+    audio { width: 100%; height: 36px; margin: 8px 0; }
+    nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, 1fr); padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); z-index: 20; }
+    nav button { background: none; border: none; font-weight: 700; color: var(--muted); padding: 6px; cursor: pointer; font-size: 0.82rem; }
+    nav button.active { color: var(--primary); }
+    .hidden { display: none !important; }
+    @media print {
+      header, nav, .no-print, audio { display: none !important; }
+      body { background: #fff; padding: 0; }
+      .card { border: none; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Assistente Alice</h1>
+  <div style="display:flex;gap:6px;" class="no-print">
+    <button class="btn btn-secondary btn-mini" onclick="speakTipAndLatest()">🔊 Ascolta</button>
+    <button class="btn btn-warn btn-mini" id="lockBtn" onclick="lockApp()">🔒 Blocca</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- AUTH: SOLO PASSWORD -->
+  <section id="authView" class="card">
+    <h2 id="authTitle">Blocco Locale</h2>
+    <p class="sub" id="authSub">Imposta una password (anche con lettere, numeri e simboli) per bloccare l'app sul telefono.</p>
+    <input type="password" id="authPass" placeholder="Password (min. 6 caratteri)" autocomplete="current-password" />
+    <input type="password" id="authPassConfirm" class="hidden" placeholder="Ripeti la password" autocomplete="new-password" />
+    <button class="btn btn-primary" id="authSubmit" onclick="handleAuth()">Sblocca</button>
+    <div id="authMsg" class="sub" style="margin-top:8px;"></div>
+  </section>
+
+  <!-- APP -->
+  <main id="appView" class="hidden">
+    <section id="permBanner" class="card hidden no-print">
+      <h2>Permessi iniziali (una volta sola)</h2>
+      <p class="sub">Abilitiamo microfono per registrare e avvisi locali per le terapie.</p>
+      <button class="btn btn-primary" onclick="requestInitialPermissions()">Attiva permessi ora</button>
+    </section>
+
+    <!-- TAB 1: VOCE & SCHEDA -->
+    <section id="tab-voice" class="tab">
+      <div class="tip-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <b>💡 Consiglio del giorno</b>
+          <button class="btn btn-secondary btn-mini no-print" onclick="nextTip()">Altro</button>
+        </div>
+        <div id="dailyTip" style="margin-top:6px;font-size:0.93rem;"></div>
+      </div>
+
+      <div class="card mic-wrap">
+        <h2>Registra la tua giornata</h2>
+        <p class="sub">Parla liberamente di dolore, farmaci, ritardi o trucchi usati oggi.</p>
+        <button id="micBtn" class="mic-btn" onclick="toggleRec()">
+          <span style="font-size:2.2rem;">🎙️</span>
+          <span id="micTxt">PARLA</span>
+        </button>
+        <div id="recStatus" class="sub" style="margin-top:10px;">Pronto</div>
+      </div>
+
+      <div class="card">
+        <h2>Scheda automatica (modificabile)</h2>
+        <label class="sub">Trascrizione / testo vocale</label>
+        <textarea id="fTranscript" rows="3" placeholder="Es. Gambe pesanti, preso farmaco serale in ritardo alle 23:10, usato sgabello"></textarea>
+
+        <div class="grid2">
+          <div>
+            <label class="sub">Dolore (tua scala)</label>
+            <select id="fPain"></select>
+          </div>
+          <div>
+            <label class="sub">Stato terapia</label>
+            <select id="fMedStatus">
+              <option value="In orario">In orario</option>
+              <option value="In ritardo">In ritardo</option>
+              <option value="Dimenticata / saltata">Dimenticata / saltata</option>
+              <option value="Anticipata">Anticipata</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="sub">Medicinali rilevati</label>
+        <input type="text" id="fMeds" placeholder="Es. Terapia serale, Tachipirina" />
+        <div class="grid2">
+          <div>
+            <label class="sub">Orari previsti / presi</label>
+            <input type="text" id="fTimes" placeholder="Es. 20:00 → 23:10" />
+          </div>
+          <div>
+            <label class="sub">Cause / fattori</label>
+            <input type="text" id="fCauses" placeholder="Es. ritardo dose, meteo, sonno" />
+          </div>
+        </div>
+        <div class="grid2">
+          <div>
+            <label class="sub">Sintomi principali</label>
+            <input type="text" id="fSymptoms" placeholder="Es. formicolio, pesantezza" />
+          </div>
+          <div>
+            <label class="sub">Escamotage / adattamento</label>
+            <input type="text" id="fHack" placeholder="Es. sgabello, pausa seduta" />
+          </div>
+        </div>
+        <button class="btn btn-secondary" onclick="extractSchemaFromText()">✨ Rigenera scheda dal testo</button>
+        <button class="btn btn-primary" onclick="saveEntry()">💾 Salva scheda e audio</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: SCALA & PACING -->
+    <section id="tab-scale" class="tab hidden">
+      <div class="card">
+        <h2>La tua scala del dolore (personalizzata)</h2>
+        <p class="sub">Sostituisce qualsiasi scala imposta. Inserisci una voce per riga (es. <code>0 - Nessun dolore</code>, <code>Calma</code>, <code>Gambe a pezzi</code>, <code>Bloccante</code>).</p>
+        <textarea id="scaleEditor" rows="6"></textarea>
+        <button class="btn btn-primary" onclick="saveCustomScale()">Salva scala personale</button>
+      </div>
+      <div class="card">
+        <h2>I tuoi trucchi di pacing</h2>
+        <p class="sub">Promemoria personali che hai scoperto funzionare (es. lo sgabello alle scale).</p>
+        <textarea id="hacksEditor" rows="4" placeholder="Scrivi qui i tuoi adattamenti quotidiani..."></textarea>
+        <button class="btn btn-secondary" onclick="saveHacks()">Salva trucchi</button>
+      </div>
+    </section>
+
+    <!-- TAB 3: DIARIO & PATTERN -->
+    <section id="tab-sheets" class="tab hidden">
+      <div class="card">
+        <h2>Pattern osservati (non diagnosi)</h2>
+        <div id="patternsBox" class="sub">Ancora pochi dati per evidenziare ricorrenze.</div>
+        <div class="grid3 no-print">
+          <button class="btn btn-secondary" onclick="window.print()">📄 PDF</button>
+          <button class="btn btn-secondary" onclick="exportExcel()">📊 Excel (.xls)</button>
+          <button class="btn btn-secondary" onclick="exportWord()">📝 Word (.doc)</button>
+        </div>
+        <div id="entriesContainer" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PROMEMORIA -->
+    <section id="tab-rem" class="tab hidden">
+      <div class="card">
+        <h2>Promemoria (app aperta)</h2>
+        <p class="sub">Imposta le tue fasce (es. mattina, dopo pranzo, serali per il sonno). Per schermo bloccato usa anche sveglie o Alexa.</p>
+        <div class="grid2">
+          <input type="time" id="remTime" value="20:00" />
+          <input type="text" id="remLabel" placeholder="Es. Terapia serale" />
+        </div>
+        <button class="btn btn-primary" onclick="addReminder()">+ Aggiungi promemoria</button>
+        <div id="remContainer" style="margin-top:10px;"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="no-print">
+  <button class="active" onclick="openTab('tab-voice', this)">🎙️ Scheda</button>
+  <button onclick="openTab('tab-scale', this)">🎛️ Scala</button>
+  <button onclick="openTab('tab-sheets', this)">📋 Diario</button>
+  <button onclick="openTab('tab-rem', this)">⏰ Avvisi</button>
+</nav>
+
+<script>
+  const TIPS = [
+    "Se oggi ti senti meglio, non fare il leone: dosa le energie così non paghi il conto nei prossimi due giorni.",
+    "Spezza i compiti in micro-tappe con una sedia o uno sgabello di appoggio dove serve.",
+    "Occhio agli orari serali: prendere troppo tardi le terapie del sonno può trascinarsi al mattino.",
+    "Se hai saltato o spostato una dose, annotalo subito: aiuta a capire eventuali reazioni nei giorni seguenti."
+  ];
+  const KEY_AUTH = 'alice_pass_only_v1';
+  const KEY_PERM = 'alice_perms_done_v1';
+  const KEY_REM = 'alice_rem_v1';
+  const KEY_SCALE = 'alice_custom_scale_v1';
+  const KEY_HACKS = 'alice_hacks_v1';
+
+  let sessionUnlocked = false, failedAttempts = 0, lockUntil = 0, tipIdx = 0;
+  let db = null, recorder = null, chunks = [], audioBlob = null, recog = null, recording = false;
+
+  function renderTip() { document.getElementById('dailyTip').textContent = TIPS[tipIdx % TIPS.length]; }
+  function nextTip() { tipIdx += 1; renderTip(); }
+
+  function getScaleLevels() {
+    const raw = localStorage.getItem(KEY_SCALE);
+    const lines = (raw ? raw.split('\n') : [
+      'Sereno / gestibile',
+      'Fastidio leggero',
+      'Dolore moderato',
+      'Forte / energia in calo',
+      'Limite / gambe a pezzi'
+    ]).map(s => s.trim()).filter(Boolean);
+    return lines.length ? lines : ['Lieve', 'Moderato', 'Forte'];
+  }
+
+  function refreshScaleUI() {
+    const levels = getScaleLevels();
+    document.getElementById('scaleEditor').value = levels.join('\n');
+    const sel = document.getElementById('fPain');
+    sel.innerHTML = levels.map(l => `<option value="${l.replace(/"/g,'&quot;')}">${l}</option>`).join('');
+  }
+
+  function saveCustomScale() {
+    localStorage.setItem(KEY_SCALE, document.getElementById('scaleEditor').value);
+    refreshScaleUI();
+    alert('Scala personale salvata.');
+  }
+
+  function saveHacks() {
+    localStorage.setItem(KEY_HACKS, document.getElementById('hacksEditor').value);
+    alert('Trucchi salvati.');
+  }
+
+  async function hashPass(pass, salt) {
+    const data = new TextEncoder().encode(`${salt}:${pass}`);
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function initAuthUI() {
+    const saved = JSON.parse(localStorage.getItem(KEY_AUTH) || 'null');
+    const confirmInput = document.getElementById('authPassConfirm');
+    if (saved) {
+      document.getElementById('authTitle').textContent = 'Inserisci Password';
+      document.getElementById('authSub').textContent = 'Solo chi conosce la password può aprire il diario.';
+      document.getElementById('authSubmit').textContent = 'Sblocca';
+      confirmInput.classList.add('hidden');
+    } else {
+      document.getElementById('authTitle').textContent = 'Crea Password Locale';
+      document.getElementById('authSub').textContent = 'Scegli una password (anche mista con numeri e simboli). Niente email.';
+      document.getElementById('authSubmit').textContent = 'Salva e Sblocca';
+      confirmInput.classList.remove('hidden');
+    }
+  }
+
+  async function handleAuth() {
+    const now = Date.now(), msg = document.getElementById('authMsg');
+    if (now < lockUntil) { msg.textContent = `Troppi tentativi: riprova tra ${Math.ceil((lockUntil - now)/1000)}s.`; return; }
+    const pass = document.getElementById('authPass').value;
+    const confirmPass = document.getElementById('authPassConfirm').value;
+    if (pass.length < 6) { msg.textContent = 'Password di almeno 6 caratteri.'; return; }
+
+    let saved = JSON.parse(localStorage.getItem(KEY_AUTH) || 'null');
+    if (!saved) {
+      if (pass !== confirmPass) { msg.textContent = 'Le password non coincidono.'; return; }
+      const salt = crypto.randomUUID();
+      saved = { salt, hash: await hashPass(pass, salt) };
+      localStorage.setItem(KEY_AUTH, JSON.stringify(saved));
+    } else {
+      if ((await hashPass(pass, saved.salt)) !== saved.hash) {
+        failedAttempts += 1;
+        if (failedAttempts >= 5) { lockUntil = Date.now() + 30000; failedAttempts = 0; msg.textContent = 'Blocco temporaneo 30s.'; }
+        else msg.textContent = `Password errata (${failedAttempts}/5).`;
+        return;
+      }
+    }
+    failedAttempts = 0; lockUntil = 0; msg.textContent = '';
+    document.getElementById('authPass').value = '';
+    document.getElementById('authPassConfirm').value = '';
+    sessionUnlocked = true;
+    document.getElementById('authView').classList.add('hidden');
+    document.getElementById('appView').classList.remove('hidden');
+    renderTip(); refreshScaleUI();
+    document.getElementById('hacksEditor').value = localStorage.getItem(KEY_HACKS) || '';
+    initDB(); renderReminders();
+    if (!localStorage.getItem(KEY_PERM)) document.getElementById('permBanner').classList.remove('hidden');
+  }
+
+  function lockApp() {
+    sessionUnlocked = false;
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('authView').classList.remove('hidden');
+    initAuthUI();
+  }
+
+  async function requestInitialPermissions() {
+    try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); } catch (_) {}
+    if ('Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (_) {} }
+    localStorage.setItem(KEY_PERM, '1');
+    document.getElementById('permBanner').classList.add('hidden');
+  }
+
+  function initDB() {
+    const req = indexedDB.open('AliceSchemasDB', 2);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('sheets')) d.createObjectStore('sheets', { keyPath: 'id', autoIncrement: true });
+    };
+    req.onsuccess = e => { db = e.target.result; renderSheets(); };
+  }
+
+  function extractSchemaFromText() {
+    const txt = document.getElementById('fTranscript').value || '';
+    const low = txt.toLowerCase();
+    const times = [...txt.matchAll(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g)].map(m => m[0]);
+    const medHits = ['tachipirina','paracetamolo','pregabalin','lyrica','duloxetina','amitriptilina','gabapentin','magnesio','ibuprofene','oki','terapia'].filter(k => low.includes(k));
+    const causeHits = ['ritardo','meteo','pioggia','umidità','umidita','stress','sonno','insonnia','sforzo','ciclo','freddo'].filter(k => low.includes(k));
+    const symHits = ['brain fog','nebbia','rigidità','rigidita','bruciore','stanchezza','mal di testa','formicolio','pesantezza'].filter(k => low.includes(k));
+    const hackHits = ['sgabello','seduta','pausa','riposo'].filter(k => low.includes(k));
+
+    if (/ritard|tardi|dimentic/.test(low)) document.getElementById('fMedStatus').value = 'In ritardo';
+    if (medHits.length) document.getElementById('fMeds').value = medHits.join(', ');
+    if (times.length) document.getElementById('fTimes').value = [...new Set(times)].join(', ');
+    if (causeHits.length) document.getElementById('fCauses').value = causeHits.join(', ');
+    if (symHits.length) document.getElementById('fSymptoms').value = symHits.join(', ');
+    if (hackHits.length) document.getElementById('fHack').value = hackHits.join(', ');
+  }
+
+  async function toggleRec() {
+    const btn = document.getElementById('micBtn'), txt = document.getElementById('micTxt'), st = document.getElementById('recStatus');
+    if (!recording) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        recorder = new MediaRecorder(stream);
+        recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        recorder.onstop = () => { audioBlob = new Blob(chunks, { type: 'audio/webm' }); stream.getTracks().forEach(t => t.stop()); extractSchemaFromText(); };
+        recorder.start();
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SR) {
+          recog = new SR(); recog.lang = 'it-IT'; recog.continuous = true; recog.interimResults = true;
+          recog.onresult = e => {
+            let out = '';
+            for (let i = 0; i < e.results.length; i++) out += e.results[i][0].transcript + ' ';
+            document.getElementById('fTranscript').value = out.trim();
+          };
+          try { recog.start(); } catch (_) {}
+        }
+        recording = true; btn.classList.add('recording'); txt.textContent = 'FERMA'; st.textContent = 'Sto ascoltando...';
+      } catch (_) { st.textContent = 'Microfono non disponibile o bloccato.'; }
+    } else {
+      recording = false; btn.classList.remove('recording'); txt.textContent = 'PARLA'; st.textContent = 'Registrazione completata: verifica e salva.';
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      if (recog) { try { recog.stop(); } catch (_) {} }
+    }
+  }
+
+  function saveEntry() {
+    if (!db) return;
+    const item = {
+      date: new Date().toISOString(),
+      transcript: document.getElementById('fTranscript').value.trim(),
+      pain: document.getElementById('fPain').value,
+      medStatus: document.getElementById('fMedStatus').value,
+      meds: document.getElementById('fMeds').value.trim(),
+      times: document.getElementById('fTimes').value.trim(),
+      causes: document.getElementById('fCauses').value.trim(),
+      symptoms: document.getElementById('fSymptoms').value.trim(),
+      hack: document.getElementById('fHack').value.trim(),
+      audio: audioBlob || null
+    };
+    const tx = db.transaction('sheets', 'readwrite');
+    tx.objectStore('sheets').add(item);
+    tx.oncomplete = () => { audioBlob = null; document.getElementById('recStatus').textContent = 'Scheda salvata ✅'; renderSheets(); };
+  }
+
+  function getAllSheets(cb) {
+    if (!db) return cb([]);
+    const tx = db.transaction('sheets', 'readonly');
+    const req = tx.objectStore('sheets').getAll();
+    req.onsuccess = () => cb(req.result.reverse());
+  }
+
+  function renderPatterns(rows) {
+    const box = document.getElementById('patternsBox');
+    if (rows.length < 2) { box.textContent = 'Salva almeno 2 schede per vedere eventuali ricorrenze.'; return; }
+    const delays = rows.filter(r => r.medStatus === 'In ritardo' || r.medStatus === 'Dimenticata / saltata').length;
+    const topPain = {};
+    rows.forEach(r => { topPain[r.pain] = (topPain[r.pain] || 0) + 1; });
+    const mostPain = Object.entries(topPain).sort((a,b) => b[1]-a[1])[0];
+    box.innerHTML = `Schede: <b>${rows.length}</b> · Livello più frequente: <b>${mostPain ? mostPain[0] : '—'}</b> · Terapie in ritardo/saltate: <b>${delays}</b>`;
+  }
+
+  function renderSheets() {
+    getAllSheets(rows => {
+      renderPatterns(rows);
+      const box = document.getElementById('entriesContainer');
+      if (!rows.length) { box.innerHTML = '<p class="sub">Nessuna scheda salvata.</p>'; return; }
+      box.innerHTML = rows.map(r => {
+        const d = new Date(r.date).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+        const aud = r.audio ? `<audio controls src="${URL.createObjectURL(r.audio)}"></audio>` : '';
+        return `
+          <div class="entry">
+            <div><span class="chip">${d}</span><span class="chip">Scala: ${r.pain}</span><span class="chip">${r.medStatus || '—'}</span></div>
+            <div class="schema-box">
+              <div><b>Farmaci:</b> ${r.meds || '—'} | <b>Orari:</b> ${r.times || '—'}</div>
+              <div><b>Sintomi:</b> ${r.symptoms || '—'} | <b>Cause:</b> ${r.causes || '—'}</div>
+              <div><b>Trucco/adattamento:</b> ${r.hack || '—'}</div>
+              <div style="margin-top:6px;">${r.transcript || '(Solo audio)'}</div>
+            </div>
+            ${aud}
+            <button class="btn btn-warn btn-mini no-print" onclick="delSheet(${r.id})">Elimina</button>
+          </div>`;
+      }).join('');
+    });
+  }
+
+  function delSheet(id) {
+    const tx = db.transaction('sheets', 'readwrite');
+    tx.objectStore('sheets').delete(id);
+    tx.oncomplete = renderSheets;
+  }
+
+  function downloadFile(name, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  }
+
+  function exportExcel() {
+    getAllSheets(rows => {
+      const trs = rows.map(r => `<tr>
+        <td>${new Date(r.date).toLocaleString('it-IT')}</td><td>${r.pain}</td><td>${r.medStatus || ''}</td>
+        <td>${r.meds || ''}</td><td>${r.times || ''}</td><td>${r.symptoms || ''}</td>
+        <td>${r.causes || ''}</td><td>${r.hack || ''}</td><td>${(r.transcript || '').replace(/</g,'&lt;')}</td>
+      </tr>`).join('');
+      downloadFile('diario_alice.xls', `<html><head><meta charset="utf-8"></head><body><table border="1">
+        <tr><th>Data</th><th>Scala</th><th>Stato terapia</th><th>Farmaci</th><th>Orari</th><th>Sintomi</th><th>Cause</th><th>Adattamento</th><th>Trascrizione</th></tr>
+        ${trs}</table></body></html>`, 'application/vnd.ms-excel');
+    });
+  }
+
+  function exportWord() {
+    getAllSheets(rows => {
+      const hacks = localStorage.getItem(KEY_HACKS) || '—';
+      const blocks = rows.map(r => `
+        <h3>${new Date(r.date).toLocaleString('it-IT')} — Scala: ${r.pain} (${r.medStatus || ''})</h3>
+        <p><b>Farmaci:</b> ${r.meds || '—'}<br><b>Orari:</b> ${r.times || '—'}<br><b>Sintomi:</b> ${r.symptoms || '—'}<br><b>Cause:</b> ${r.causes || '—'}<br><b>Adattamento:</b> ${r.hack || '—'}</p>
+        <p>${r.transcript || ''}</p><hr>`).join('');
+      downloadFile('diario_alice.doc', `<html><meta charset="utf-8"><body><h1>Diario Fibromialgia - Alice</h1><p><b>Trucchi pacing:</b> ${hacks.replace(/\n/g,' / ')}</p>${blocks}</body></html>`, 'application/msword');
+    });
+  }
+
+  function speak(text) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'it-IT'; u.rate = 0.95;
+    window.speechSynthesis.speak(u);
+  }
+
+  function speakTipAndLatest() {
+    const tip = TIPS[tipIdx % TIPS.length];
+    getAllSheets(rows => {
+      if (!rows.length) return speak(`Consiglio: ${tip}. Nessuna scheda salvata ancora.`);
+      const r = rows[0];
+      speak(`Consiglio: ${tip}. Ultima scheda: scala ${r.pain}, terapia ${r.medStatus || ''}.`);
+    });
+  }
+
+  function addReminder() {
+    const time = document.getElementById('remTime').value, label = document.getElementById('remLabel').value.trim();
+    if (!time || !label) return;
+    const list = JSON.parse(localStorage.getItem(KEY_REM) || '[]');
+    list.push({ id: Date.now(), time, label, last: '' });
+    localStorage.setItem(KEY_REM, JSON.stringify(list));
+    document.getElementById('remLabel').value = ''; renderReminders();
+  }
+
+  function renderReminders() {
+    const list = JSON.parse(localStorage.getItem(KEY_REM) || '[]');
+    document.getElementById('remContainer').innerHTML = list.length
+      ? list.map(r => `<div class="entry" style="display:flex;justify-content:space-between;"><span><b>${r.time}</b> — ${r.label}</span><button class="btn btn-warn btn-mini" onclick="delRem(${r.id})">✕</button></div>`).join('')
+      : '<p class="sub">Nessun promemoria.</p>';
+  }
+
+  function delRem(id) {
+    const list = JSON.parse(localStorage.getItem(KEY_REM) || '[]').filter(x => x.id !== id);
+    localStorage.setItem(KEY_REM, JSON.stringify(list)); renderReminders();
+  }
+
+  function openTab(id, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    if (id === 'tab-sheets') renderSheets();
+  }
+
+  setInterval(() => {
+    if (!sessionUnlocked) return;
+    const now = new Date(), hhmm = now.toTimeString().slice(0,5), today = now.toDateString();
+    const list = JSON.parse(localStorage.getItem(KEY_REM) || '[]');
+    let changed = false;
+    list.forEach(r => {
+      if (r.time === hhmm && r.last !== today) {
+        r.last = today; changed = true;
+        speak(`Promemoria: ${r.label}`); alert(`⏰ ${r.time} — ${r.label}`);
+      }
+    });
+    if (changed) localStorage.setItem(KEY_REM, JSON.stringify(list));
+  }, 15000);
+
+  initAuthUI();
+</script>
+</body>
+</html>
