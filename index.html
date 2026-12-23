@@ -387,13 +387,13 @@ async function transcribeFallback(blob) {
     const store = tx.objectStore('days');
     store.get(day).onsuccess = e => {
       const cur = e.target.result || { day, events: [], meds: [], times: [], status: [], water: [], sleep: [], food: [], symptoms: [], hacks: [], pains: [] };
-      cur.closed = true; cur.closedAt = new Date().toTimeString().slice(0,5);
-      store.put(cur);
+      
+
       cur.closed = true; cur.closedAt = new Date().toTimeString().slice(0,5);
       store.put(cur);
       localStorage.setItem(KEY_EOD_PROMPTED, todayKey());
     };
-    };
+  
     tx.oncomplete = () => {
       if (hideBanner) document.getElementById('closeDayBanner').classList.add('hidden');
       refreshAllViews();
