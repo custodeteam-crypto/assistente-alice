@@ -166,7 +166,7 @@
   const KEY_SCALE = 'alice_custom_scale_v1';
   const KEY_EOD = 'alice_eod_time_v1';
   const KEY_EOD_PROMPTED = 'alice_eod_prompted_v1';
-
+const BACKEND_TRANSCRIBE_URL = 'https://assistente-alice-backend.onrender.com/transcribe';
   const DEFAULT_SCALE_1_10 = [
     '1 - Quasi nulla',
     '2 - Lievissima',
@@ -303,7 +303,15 @@
     }
     return { times, meds, status, water, sleep, food, symptoms, hacks, pain };
   }
-
+async function transcribeFallback(blob) {
+  if (!blob || !BACKEND_TRANSCRIBE_URL) return '';
+  const form = new FormData();
+  form.append('file', blob, 'voce.webm');
+  const res = await fetch(BACKEND_TRANSCRIBE_URL, { method: 'POST', body: form });
+  if (!res.ok) return '';
+  const data = await res.json();
+  return (data.text || '').trim();
+}
   async function toggleRec() {
     const btn = document.getElementById('micBtn'), txt = document.getElementById('micTxt'), st = document.getElementById('recStatus');
     if (!recording) {
@@ -312,11 +320,16 @@
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         chunks = []; recorder = new MediaRecorder(stream);
         recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-        recorder.onstop = () => {
-          audioBlob = new Blob(chunks, { type: 'audio/webm' });
-          stream.getTracks().forEach(t => t.stop());
-          ingestVoice(liveTranscript.trim(), audioBlob);
-        };
+       recorder.onstop = async () => {
+  audioBlob = new Blob(chunks, { type: 'audio/webm' });
+  stream.getTracks().forEach(t => t.stop());
+  let text = liveTranscript.trim();
+  if (!text) {
+    if (typeof st !== 'undefined' && st) st.textContent = 'Riconoscimento in corso...';
+    text = await transcribeFallback(audioBlob);
+  }
+  ingestVoice(text, audioBlob);
+};
         recorder.start();
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (SR) {
