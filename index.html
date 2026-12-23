@@ -417,12 +417,12 @@ async function transcribeFallback(blob) {
       if (cur && cur.closed) {
         localStorage.setItem(KEY_EOD_PROMPTED, todayKey());
         return;
-      }
-      document.getElementById('closeDayBanner').classList.remove('hidden');
-    };
+       document.getElementById('closeDayBanner').classList.remove('hidden');
+};
+   }    
+    
   }
 }
-  }
 
   function refreshAllViews() {
     if (!db) return;
