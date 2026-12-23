@@ -281,11 +281,12 @@ const BACKEND_TRANSCRIBE_URL = 'https://assistente-alice-backend.onrender.com/tr
     const low = (txt || '').toLowerCase();
     const times = [...(txt || '').matchAll(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g)].map(m => m[0]);
     if (!times.length && timeStr) times.push(timeStr);
-    const meds = ['tachipirina','paracetamolo','pregabalin','lyrica','duloxetina','amitriptilina','gabapentin','magnesio','ibuprofene','oki','terapia','pillola','medicina'].filter(k => low.includes(k));
-    const status = /dimentic|saltat/.test(low) ? 'Saltata' : (/ritard|tardi/.test(low) ? 'In ritardo' : (meds.length ? 'In orario' : ''));
-    const water = [...(txt || '').matchAll(/\b(\d+(?:[.,]\d+)?)\s*(l|litri|litro|ml|bicchieri|bicchiere)\b/gi)].map(m => `${m[1]} ${m[2]}`);
-    const sleep = [...(txt || '').matchAll(/\bdormit[oa]?\s*(\d+(?:[.,]\d+)?)\s*or[aei]?\b/gi)].map(m => `${m[1]} ore`);
-    const food = ['colazione','pranzo','cena','merenda','mangiato','pasta','riso','insalata','frutta','pane','yogurt'].filter(k => low.includes(k));
+    const meds = ['tachipirina','paracetamolo','pregabalin','lyrica','duloxetina','amitriptilina','gabapentin','magnesio','ibuprofene','oki','aspirina','brufen','moment','puntura','gocce','terapia','pillola','medicina','farmaco','compressa','pastiglia'].filter(k => low.includes(k));
+  const status = /dimentic|salta|non preso/i.test(low) ? 'Saltata' : (/ritard|tardi/i.test(low) ? 'In ritardo' : (meds.length ? 'In orario' : ''));
+  const water = [...low.matchAll(/(\d+(?:[.,]\d+)?)\s*(litri|litro|ml|bicchieri|bicchiere|bottiglia|bottiglie|sorso|sorsi)\b/gi)].map(m => `${m[1]} ${m[2].toLowerCase()}`);
+  if (!water.length && /\b(acqua|idrata|bere|bevuto)\b/i.test(low)) water.push('acqua (non quantificata)');
+  const sleep = [...low.matchAll(/\b dormit[oa]?\s+(\d+(?:[.,]\d+)?)\s*ore/gi)].map(m => `${m[1]} ore`);
+  const food = ['colazione','pranzo','cena','merenda','spuntino','mangiato','pasta','riso','insalata','frutta','pane','yogurt','brodo','carne','pesce','verdura','dolce'].filter(k => low.includes(k));
     const symptoms = ['brain fog','nebbia','rigidità','rigidita','bruciore','stanchezza','mal di testa','formicolio','pesantezza','corrente'].filter(k => low.includes(k));
     const hacks = ['sgabello','seduta','pausa','riposo'].filter(k => low.includes(k));
 
@@ -388,6 +389,10 @@ async function transcribeFallback(blob) {
       const cur = e.target.result || { day, events: [], meds: [], times: [], status: [], water: [], sleep: [], food: [], symptoms: [], hacks: [], pains: [] };
       cur.closed = true; cur.closedAt = new Date().toTimeString().slice(0,5);
       store.put(cur);
+      cur.closed = true; cur.closedAt = new Date().toTimeString().slice(0,5);
+      store.put(cur);
+      localStorage.setItem(KEY_EOD_PROMPTED, todayKey());
+    };
     };
     tx.oncomplete = () => {
       if (hideBanner) document.getElementById('closeDayBanner').classList.add('hidden');
@@ -401,11 +406,22 @@ async function transcribeFallback(blob) {
   }
 
   function checkEndOfDayPrompt() {
-    const target = localStorage.getItem(KEY_EOD) || '22:00';
-    const nowHHMM = new Date().toTimeString().slice(0,5);
-    if (nowHHMM >= target && localStorage.getItem(KEY_EOD_PROMPTED) !== todayKey()) {
+  if (!db) return;
+  const target = localStorage.getItem(KEY_EOD) || '22:00';
+  const nowHHMM = new Date().toTimeString().slice(0, 5);
+  if (nowHHMM >= target && localStorage.getItem(KEY_EOD_PROMPTED) !== todayKey()) {
+    const tx = db.transaction('days', 'readonly');
+    const req = tx.objectStore('days').get(todayKey());
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (cur && cur.closed) {
+        localStorage.setItem(KEY_EOD_PROMPTED, todayKey());
+        return;
+      }
       document.getElementById('closeDayBanner').classList.remove('hidden');
-    }
+    };
+  }
+}
   }
 
   function refreshAllViews() {
